@@ -12,6 +12,7 @@ const FR = s => `<span class="fr" lang="fr">${esc(s)}</span>`;
 const LAT = /([A-Za-zÀ-ÿŒœ\[{](?:[A-Za-zÀ-ÿŒœ'’ ….,\-\[\]{}()/]*[A-Za-zÀ-ÿŒœ…\]}])?)/;
 function AF(t, fmt) { return String(t ?? '').split(LAT).map((x, i) => i % 2 ? `<bdi class="frw" lang="fr">${fmt ? fmt(x) : esc(x)}</bdi>` : esc(x)).join(''); }
 const DAY = 86400000;
+const IMGV = 2;
 const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const parseDay = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
@@ -429,7 +430,7 @@ function activity(id) {
 
 function lessonHTML(d, id) {
   return `<details class="card lesson" ${attemptsOf(id).length ? '' : 'open'}><summary><b>الدرس</b> <span class="muted small">(اضغط للفتح أو الإغلاق)</span></summary>
-  ${d.lesson.map(s => `<h3>${AF(s.h)}</h3>${s.p ? `<p>${AF(s.p)}</p>` : ''}${s.legend ? LEGEND : ''}${s.conj ? `<div class="conjs">${s.conj.map(conjHTML).join('')}</div>` : ''}${s.ex ? `<div class="ex">${s.ex.map(x => `<div class="fr" lang="fr">${mark(x)}</div>`).join('')}</div>` : ''}`).join('')}
+  ${d.lesson.map(s => `<h3>${AF(s.h)}</h3>${s.img ? `<figure class="ill"><img src="img/${encodeURIComponent(s.img)}.svg?v=${IMGV}" alt="" loading="lazy"></figure>` : ''}${s.p ? `<p>${AF(s.p)}</p>` : ''}${s.legend ? LEGEND : ''}${s.conj ? `<div class="conjs">${s.conj.map(conjHTML).join('')}</div>` : ''}${s.ex ? `<div class="ex">${s.ex.map(x => `<div class="fr" lang="fr">${mark(x)}</div>`).join('')}</div>` : ''}`).join('')}
   </details>
   ${askBtn(id)}`;
 }
