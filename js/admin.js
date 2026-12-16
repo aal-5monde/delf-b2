@@ -55,8 +55,8 @@ function render() {
   </div>
 
   <div class="card"><h2 style="margin-top:0">الذكاء الاصطناعي</h2>
-    <p class="small">${KEYS.apiKey ? 'المفتاح مضبوط ✔ (آخر أربعة محارف: <span class="fr">' + esc(KEYS.apiKey.slice(-4)) + '</span>)' : 'ما في مفتاح. التصحيح الذكي متوقف.'}</p>
-    <label>مفتاح كلود الجديد (اتركه فاضي إذا ما بدك تغيّره)</label><input id="ak" type="password" dir="ltr" placeholder="sk-ant-…">
+    <p class="small">${KEYS.apiKey && !/^sk-ant-/.test(KEYS.apiKey) ? '<span style="color:var(--bad)">⚠ المحفوظ حالياً مو مفتاح كلود صحيح، حط المفتاح من جديد.</span>' : KEYS.apiKey ? 'المفتاح مضبوط ✔ (آخر أربعة محارف: <span class="fr">' + esc(KEYS.apiKey.slice(-4)) + '</span>)' : 'ما في مفتاح. التصحيح الذكي متوقف.'}</p>
+    <label>مفتاح كلود الجديد (اتركه فاضي إذا ما بدك تغيّره)</label><input id="ak" type="text" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" placeholder="sk-ant-…" style="-webkit-text-security:disc">
     <label>النموذج</label><input id="am" dir="ltr" value="${esc(KEYS.model || 'claude-sonnet-5-5')}">
     <label>الحد اليومي للتصحيحات لكل مستخدم</label><input id="aq" type="number" min="0" max="200" value="${+KEYS.dailyQuota || 15}" dir="ltr">
     <div style="height:10px"></div><div class="row"><button class="btn sec grow" id="as">تطبيق</button>${KEYS.apiKey ? '<button class="btn ghost grow" id="ad" style="color:var(--bad)">حذف المفتاح</button>' : ''}</div>
@@ -64,7 +64,7 @@ function render() {
   </div>
 
   <div class="card"><h2 style="margin-top:0">كلمة سرّي</h2>
-    <label>كلمة السر الجديدة</label><input id="mp" type="password" dir="ltr">
+    <label>كلمة السر الجديدة</label><input id="mp" type="password" dir="ltr" autocomplete="new-password">
     <div style="height:10px"></div><button class="btn sec block" id="mps">تغيير</button></div>
 
   <div class="card"><h2 style="margin-top:0">حفظ التعديلات</h2>
@@ -108,6 +108,7 @@ function render() {
   });
   $('#as').onclick = () => {
     const k = $('#ak').value.trim();
+    if (k && !/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(k)) return toast('هاد مو مفتاح كلود. المفتاح بيبدأ بـ sk-ant- وبتاخده من لوحة كلود للمطوّرين.', 6000);
     if (k) KEYS.apiKey = k;
     KEYS.model = $('#am').value.trim() || 'claude-sonnet-5-5';
     KEYS.dailyQuota = Math.max(0, +$('#aq').value || 0);
