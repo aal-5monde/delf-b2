@@ -1,4 +1,4 @@
-/* طريقي إلى ب٢ — منصة تحضير لامتحان الدلف */
+/* طريقي إلى B2 */
 (() => {
 'use strict';
 
@@ -57,8 +57,8 @@ function renderLogin(msg) {
   $('#topbar').hidden = true; $('#tabbar').hidden = true;
   $('#app').innerHTML = `
   <div class="login card">
-    <div class="logo">طريقي إلى ب٢</div>
-    <p class="muted center" style="padding:0 0 8px">منصة خاصة للتحضير لامتحان الدلف. الدخول بحساب فقط.</p>
+    <div class="logo">طريقي إلى <bdi>B2</bdi></div>
+    <p class="muted center" style="padding:0 0 8px">منصة خاصة للتحضير لامتحان ال<bdi>DELF</bdi>. الدخول بحساب فقط.</p>
     ${msg ? `<div class="banner warn">${esc(msg)}</div>` : ''}
     <form id="lf">
       <label>اسم المستخدم</label>
