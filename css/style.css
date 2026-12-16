@@ -119,3 +119,4 @@ svg text{font-family:var(--ar)}
 .fab span{font-size:.9rem}
 .msg div{white-space:pre-wrap}
 .askbox{position:sticky;bottom:70px}
+.frw{font-family:var(--fr);font-weight:600;color:var(--pri)}

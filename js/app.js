@@ -8,6 +8,9 @@ const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const AR = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]).replace(/\./g, '٫');
 const FR = s => `<span class="fr" lang="fr">${esc(s)}</span>`;
+/* نص عربي فيه كلمات فرنسية: كل مقطع لاتيني بينعزل باتجاهه الصحيح */
+const LAT = /([A-Za-zÀ-ÿŒœ\[{](?:[A-Za-zÀ-ÿŒœ'’ ….,\-\[\]{}()/]*[A-Za-zÀ-ÿŒœ…\]}])?)/;
+function AF(t, fmt) { return String(t ?? '').split(LAT).map((x, i) => i % 2 ? `<bdi class="frw" lang="fr">${fmt ? fmt(x) : esc(x)}</bdi>` : esc(x)).join(''); }
 const DAY = 86400000;
 const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const parseDay = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -250,7 +253,7 @@ function aiErr(e) {
   if (m.startsWith('api 429') || m.startsWith('api 529')) return 'الخدمة مشغولة، جرّب بعد شوي.';
   return 'صار خطأ بالاتصال بالذكاء الاصطناعي، جرّب كمان مرة.';
 }
-const AR_RULE = "Tous les champs dont le nom se termine par « Ar » sont rédigés en arabe simple (le dialecte syrien est bienvenu) et ne doivent contenir AUCUN caractère latin : si tu dois citer du français, place-le uniquement dans les champs français prévus. Réponds UNIQUEMENT avec un objet JSON valide, sans texte avant ni après, sans bloc de code.";
+const AR_RULE = "Tous les champs dont le nom se termine par « Ar » sont rédigés en arabe simple (le dialecte syrien est bienvenu). Quand tu cites un mot ou une expression en français dans ces champs, écris-le TOUJOURS en lettres latines, tel quel, entre guillemets « » (ex. : بعد «bien que» منستعمل صيغة الشك) — ne le transcris JAMAIS en lettres arabes. Réponds UNIQUEMENT avec un objet JSON valide, sans texte avant ni après, sans bloc de code.";
 
 const GRID_PE = [['احترام المطلوب (الموضوع، الشكل، عدد الكلمات)', 3], ['وضوح الرأي وقوة الحجج والأمثلة', 5], ['التماسك وأدوات الربط', 4], ['غنى المفردات ودقتها', 4], ['القواعد والتراكيب', 6], ['الإملاء والترقيم', 3]];
 const GRID_PO = [['احترام المطلوب', 3], ['تقديم الإشكالية والخطة', 3], ['الحجج والأمثلة', 5], ['الطلاقة والتفاعل', 4], ['غنى المفردات', 4], ['القواعد', 4], ['الوضوح والنطق', 2]];
@@ -379,7 +382,7 @@ function plan() {
     const pill = done ? '<span class="pill ok">مكتمل</span>' : un ? '<span class="pill">جاري</span>' : '<span class="pill lock">🔒 مقفل</span>';
     const inner = `<div class="row sp"><b>الأسبوع ${AR(p.w)} · ${esc(p.themeAr)}</b>${pill}</div>
       <div class="small muted">${shortDate(s)} ← ${shortDate(e)}</div>
-      <div class="small">${p.grammarAr.map(esc).join(' · ')}</div>
+      <div class="small">${p.grammarAr.map(x => AF(x)).join(' · ')}</div>
       ${done ? `<div class="small muted">علامة اختبار الانتقال: ${AR(Math.round(bestOf(`w${p.w}-cp`)))}٪</div>` : ''}`;
     return un ? `<a class="card tight" style="display:block;color:inherit${p.w === cw ? ';border-color:var(--pri)' : ''}" href="#/week/${p.w}">${inner}</a>` : `<div class="card tight" style="opacity:.65">${inner}</div>`;
   }).join('')}`);
@@ -394,7 +397,7 @@ function weekView(w) {
   <a href="#/plan" class="small">→ الخطة</a>
   <h1>الأسبوع ${AR(w)}: ${esc(p.themeAr)}</h1>
   <p class="small">${FR(p.themeFr)}</p>
-  <div class="card tight small"><b>قواعد الأسبوع:</b> ${p.grammarAr.map(esc).join(' · ')}<br><span class="muted">${shortDate(weekStart(w))} ← ${shortDate(new Date(weekStart(w).getTime() + 6 * DAY))}</span></div>
+  <div class="card tight small"><b>قواعد الأسبوع:</b> ${p.grammarAr.map(x => AF(x)).join(' · ')}<br><span class="muted">${shortDate(weekStart(w))} ← ${shortDate(new Date(weekStart(w).getTime() + 6 * DAY))}</span></div>
   ${!hasContent && !hasAI() ? `<div class="banner warn">محتوى هالأسبوع رح ينضاف قريباً.</div>` : ''}
   ${!hasContent && hasAI() ? `<div class="banner info">تمارين هالأسبوع بتنولّد بالذكاء الاصطناعي أول مرة بتفتح فيها كل نشاط، وبعدها بتنحفظ لإعادتها.</div>` : ''}
   <div class="card">
@@ -426,7 +429,7 @@ function activity(id) {
 
 function lessonHTML(d, id) {
   return `<details class="card lesson" ${attemptsOf(id).length ? '' : 'open'}><summary><b>الدرس</b> <span class="muted small">(اضغط للفتح أو الإغلاق)</span></summary>
-  ${d.lesson.map(s => `<h3>${esc(s.h)}</h3>${s.p ? `<p>${esc(s.p)}</p>` : ''}${s.legend ? LEGEND : ''}${s.conj ? `<div class="conjs">${s.conj.map(conjHTML).join('')}</div>` : ''}${s.ex ? `<div class="ex">${s.ex.map(x => `<div class="fr" lang="fr">${mark(x)}</div>`).join('')}</div>` : ''}`).join('')}
+  ${d.lesson.map(s => `<h3>${AF(s.h)}</h3>${s.p ? `<p>${AF(s.p)}</p>` : ''}${s.legend ? LEGEND : ''}${s.conj ? `<div class="conjs">${s.conj.map(conjHTML).join('')}</div>` : ''}${s.ex ? `<div class="ex">${s.ex.map(x => `<div class="fr" lang="fr">${mark(x)}</div>`).join('')}</div>` : ''}`).join('')}
   </details>
   ${askBtn(id)}`;
 }
@@ -460,7 +463,7 @@ function quizActivity(id, d, head, sections, pre = '') {
     ${pre}
     ${model.map((m, si) => `<div class="card">
       ${m.sec.titleAr ? `<h2 style="margin-top:0">${esc(m.sec.titleAr)}</h2>` : ''}
-      ${m.sec.noteAr ? `<p class="small muted">${esc(m.sec.noteAr)}</p>` : ''}
+      ${m.sec.noteAr ? `<p class="small muted">${AF(m.sec.noteAr)}</p>` : ''}
       ${m.sec.kind === 'text' ? `${m.sec.title ? `<h3 class="fr">${esc(m.sec.title)}</h3>` : ''}<div class="doc fr">${esc(m.sec.content)}</div>` : ''}
       ${m.sec.kind === 'audio' ? `<div class="player" data-si="${si}"><button class="btn sec play">▶ استماع</button><button class="btn ghost sm stop">■ إيقاف</button><span class="small muted cnt">ما تم الاستماع بعد</span></div>
         <p class="small muted">بالامتحان الحقيقي بتسمع كل تسجيل مرتين. حاول تجاوب من أول مرتين.</p>
@@ -497,7 +500,7 @@ function quizActivity(id, d, head, sections, pre = '') {
         if (ok) ss++;
         $$('.opt', qe).forEach(b => { b.disabled = true; const o = +b.dataset.o; if (o === x.q.a) b.classList.add('right'); else if (o === chosen) b.classList.add('wrong'); });
         const ex = $('.expl', qe);
-        ex.innerHTML = (ok ? '<b style="color:var(--ok)">✔ صح</b>' : `<b style="color:var(--bad)">✘ غلط</b> · الجواب: ${FR(x.q.o[x.q.a])}`) + (x.q.e ? `<br>${esc(x.q.e)}` : '');
+        ex.innerHTML = (ok ? '<b style="color:var(--ok)">✔ صح</b>' : `<b style="color:var(--bad)">✘ غلط</b> · الجواب: ${FR(x.q.o[x.q.a])}`) + (x.q.e ? `<br>${AF(x.q.e)}` : '');
         ex.hidden = false;
       });
       s += ss; m += md.qs.length;
@@ -582,10 +585,10 @@ function selfGrid(grid, onDone) {
 function feedbackHTML(fb, id) {
   return `<div class="card">
     <div class="result"><div class="muted">علامة التصحيح</div><div class="big">${AR(fb.score)} / ٢٥</div>${historyLine(id)}</div>
-    ${(fb.criteria || []).map(c => `<div class="skill"><div class="row sp small"><span>${esc(c.nameAr)}</span><span>${AR(c.score)} / ${AR(c.max)}</span></div><div class="bar ${c.score / c.max >= .6 ? 'ok' : 'bad'}"><i style="width:${c.score / c.max * 100}%"></i></div></div>`).join('')}
-    ${fb.commentAr ? `<h3>ملاحظة عامة</h3><p>${esc(fb.commentAr)}</p>` : ''}
-    ${fb.errors && fb.errors.length ? `<h3>أهم الأخطاء</h3>${fb.errors.map(e => `<div class="err"><div class="fr"><span class="o">${esc(e.original)}</span> → <span class="c">${esc(e.correction)}</span></div>${e.explicationAr ? `<div class="small muted">${esc(e.explicationAr)}</div>` : ''}</div>`).join('')}` : ''}
-    ${fb.conseilsAr && fb.conseilsAr.length ? `<h3>نصائح للمرة الجاية</h3><ul>${fb.conseilsAr.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
+    ${(fb.criteria || []).map(c => `<div class="skill"><div class="row sp small"><span>${AF(c.nameAr)}</span><span>${AR(c.score)} / ${AR(c.max)}</span></div><div class="bar ${c.score / c.max >= .6 ? 'ok' : 'bad'}"><i style="width:${c.score / c.max * 100}%"></i></div></div>`).join('')}
+    ${fb.commentAr ? `<h3>ملاحظة عامة</h3><p>${AF(fb.commentAr)}</p>` : ''}
+    ${fb.errors && fb.errors.length ? `<h3>أهم الأخطاء</h3>${fb.errors.map(e => `<div class="err"><div class="fr"><span class="o">${esc(e.original)}</span> → <span class="c">${esc(e.correction)}</span></div>${e.explicationAr ? `<div class="small muted">${AF(e.explicationAr)}</div>` : ''}</div>`).join('')}` : ''}
+    ${fb.conseilsAr && fb.conseilsAr.length ? `<h3>نصائح للمرة الجاية</h3><ul>${fb.conseilsAr.map(c => `<li>${AF(c)}</li>`).join('')}</ul>` : ''}
     ${fb.corrected ? `<details><summary><b>النص بعد التصحيح</b></summary><div class="doc fr">${esc(fb.corrected)}</div></details>` : ''}
   </div>`;
 }
@@ -594,7 +597,7 @@ function feedbackHTML(fb, id) {
 function writingActivity(id, d, head) {
   view(`${head}
   <div class="card"><h3 style="margin-top:0">الموضوع</h3><div class="doc fr">${esc(d.prompt)}</div>
-    ${d.tipsAr ? `<h3>نصائح</h3><ul>${d.tipsAr.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+    ${d.tipsAr ? `<h3>نصائح</h3><ul>${d.tipsAr.map(t => `<li>${AF(t)}</li>`).join('')}</ul>` : ''}
     <div id="tm"></div></div>
   <div class="card">
     <textarea id="tx" class="fr" lang="fr" spellcheck="false" placeholder="Écrivez votre texte ici…">${esc(ST.drafts[id] || '')}</textarea>
@@ -684,7 +687,7 @@ function debateActivity(id, d, head) {
   let chat = [{ role: 'assistant', content: `Bonjour. Notre sujet aujourd'hui : « ${d.topic} » Quelle est votre position ? Je vous écoute.` }];
   const stops = [];
   view(`${head}
-  <div class="card"><div class="doc fr" style="font-weight:500">${esc(d.topic)}</div><p class="small">${esc(d.stanceAr || '')}</p><div id="tm"></div></div>
+  <div class="card"><div class="doc fr" style="font-weight:500">${esc(d.topic)}</div><p class="small">${AF(d.stanceAr || '')}</p><div id="tm"></div></div>
   ${live ? `<div class="card"><h3 style="margin-top:0">نقاش مباشر مع الفاحص</h3>
       <p class="small muted">الفاحص بيحكي بصوت وبيعارض رأيك. جاوب بالصوت أو بالكتابة، وبعد ٣ أو ٤ ردود اضغط «إنهاء وتقييم».</p>
       <div class="chat" id="chat"></div>
@@ -756,7 +759,7 @@ async function generate(id) {
   const schemaKey = key === 'r2' ? 'reading2' : type;
   const sys = `Tu es concepteur expert de matériel de préparation au DELF B2 tout public, pour une apprenante arabophone syrienne de niveau B1 qui vise le B2. Semaine ${w} sur 12. Thème : « ${p.themeFr} ». Points de grammaire de la semaine : ${p.grammarFr.join(' ; ')}. ${w >= 11 ? "Cette semaine est un examen blanc : difficulté et longueur au niveau réel de l'examen." : ''}
 Produis un contenu original, authentique (style presse ou radio française), précis, sans erreur de langue. Dans les QCM, une seule réponse est correcte et les distracteurs sont plausibles ; mets toujours la bonne réponse en premier ("a":0), l'application mélange l'ordre.
-Les leçons et explications arabes sont claires, en dialecte syrien simple, sans aucun mot ni lettre latine (les exemples français vont dans "ex").
+Les leçons et explications arabes sont claires, en dialecte syrien simple ; les mots français cités y restent en lettres latines entre « », jamais transcrits en arabe ; les phrases d'exemple vont dans "ex".
 ${AR_RULE}`;
   const usr = `Génère l'activité suivante, au format :\n${GEN_SCHEMA[schemaKey](g, w)}${type === 'grammar' ? `\nPoint de grammaire de cette leçon : ${g}.` : ''}`;
   const t = await ai(sys, [{ role: 'user', content: usr }], type === 'checkpoint' ? 7000 : 5000);
@@ -799,7 +802,7 @@ function tutorSystem(ctxId) {
 
 Règles de réponse :
 - Explique en arabe simple (dialecte syrien bienvenu), de façon claire et courte, avec des exemples.
-- Ne mélange jamais de lettres latines dans une ligne arabe : chaque mot, exemple ou phrase en français va sur sa propre ligne. Dans une phrase arabe, désigne un mot français en le transcrivant en lettres arabes.
+- Dans une phrase arabe, un mot ou une courte expression française s'écrit TOUJOURS en lettres latines entre « » (ex. : بعد «bien que» منستعمل صيغة الشك) ; ne transcris JAMAIS le français en lettres arabes. Les phrases d'exemple complètes en français vont chacune sur leur propre ligne.
 - Pour toute conjugaison, donne les six personnes, une par ligne (je, tu, il / elle / on, nous, vous, ils / elles). Mets la terminaison ou l'ajout qui change selon la personne entre crochets [ ] et un radical irrégulier ou qui change entre accolades { }. Exemple : « que nous {pren}[ions] », « elle est parti[e] ».
 - Si elle écrit en français, corrige gentiment ses erreurs.
 - Si elle demande des exercices, propose 3 à 5 questions numérotées, attends ses réponses, puis corrige en expliquant.
@@ -808,7 +811,8 @@ Règles de réponse :
 function chatLineHTML(line) {
   const t = mark(line).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   const latin = (line.match(/[A-Za-zÀ-ÿ]/g) || []).length, arab = (line.match(/[؀-ۿ]/g) || []).length;
-  return latin > arab ? `<div class="fr" lang="fr">${t || '&nbsp;'}</div>` : `<div dir="rtl">${t || '&nbsp;'}</div>`;
+  if (latin > arab) return `<div class="fr" lang="fr">${t || '&nbsp;'}</div>`;
+  return `<div dir="rtl">${AF(line.replace(/\*\*/g, ''), mark) || '&nbsp;'}</div>`;
 }
 function askView(ctxId) {
   ST.chat = ST.chat || [];
@@ -820,7 +824,7 @@ function askView(ctxId) {
   ${!hasAI() ? '<div class="banner warn">المعلّم الذكي غير مفعّل حالياً. لازم مسؤول المنصة يضيف مفتاح الذكاء الاصطناعي.</div>' : ''}
   <div class="chat" id="chat"></div>
   ${!ST.chat.length ? `<div class="card tight small muted">أمثلة أسئلة:
-    <div class="row" style="margin-top:8px">${['شو الفرق بين «بيان كو» و«ميم سي»؟', 'صرّفلي فعل «إتر» بصيغة الشك', 'أعطيني ٥ تمارين على الشرطي', 'متى بستعمل الماضي الناقص؟'].map(x => `<button class="btn sec sm sug">${esc(x)}</button>`).join('')}</div></div>` : ''}
+    <div class="row" style="margin-top:8px">${['شو الفرق بين «bien que» و«même si»؟', 'صرّفلي فعل «être» بصيغة الشك', 'أعطيني ٥ تمارين على الشرطي', 'متى بستعمل الماضي الناقص؟'].map(x => `<button class="btn sec sm sug">${AF(x)}</button>`).join('')}</div></div>` : ''}
   <div class="card tight askbox">
     <textarea id="tx" dir="auto" style="min-height:80px" placeholder="اكتب سؤالك بالعربي أو بالفرنسي…"></textarea>
     <div class="small muted fr" id="pv" style="min-height:1.2em"></div>
@@ -917,8 +921,8 @@ function tools() {
     <li>الكتابة: ساعة، ونص فيه رأي وحجج بـ٢٥٠ كلمة على الأقل.</li>
     <li>الشفهي: ٣٠ دقيقة تحضير، وبعدها عرض ونقاش مع الفاحص لمدة ٢٠ دقيقة تقريباً.</li>
     <li>الامتحان بينقدّم حضورياً بمركز امتحانات معتمد.</li></ul></div>
-  <div class="card"><h2 style="margin-top:0">الكتابة</h2><ul>${tb.writingAr.map(t => `<li>${esc(t)}</li>`).join('')}</ul><h3>عبارات مفيدة</h3><div class="ex lesson">${tb.writingFr.map(t => `<div class="doc fr" style="margin:6px 0;padding:8px 12px">${esc(t)}</div>`).join('')}</div></div>
-  <div class="card"><h2 style="margin-top:0">الشفهي</h2><ul>${tb.speakingAr.map(t => `<li>${esc(t)}</li>`).join('')}</ul><h3>عبارات مفيدة</h3>${tb.speakingFr.map(t => `<div class="doc fr" style="margin:6px 0;padding:8px 12px">${esc(t)}</div>`).join('')}</div>
+  <div class="card"><h2 style="margin-top:0">الكتابة</h2><ul>${tb.writingAr.map(t => `<li>${AF(t)}</li>`).join('')}</ul><h3>عبارات مفيدة</h3><div class="ex lesson">${tb.writingFr.map(t => `<div class="doc fr" style="margin:6px 0;padding:8px 12px">${esc(t)}</div>`).join('')}</div></div>
+  <div class="card"><h2 style="margin-top:0">الشفهي</h2><ul>${tb.speakingAr.map(t => `<li>${AF(t)}</li>`).join('')}</ul><h3>عبارات مفيدة</h3>${tb.speakingFr.map(t => `<div class="doc fr" style="margin:6px 0;padding:8px 12px">${esc(t)}</div>`).join('')}</div>
   <div class="card"><h2 style="margin-top:0">مصادر مجانية للاستماع والتدريب</h2>
     <a class="act" href="https://www.france-education-international.fr/diplome/delf-tout-public/niveau-b2/exemples-sujets" target="_blank" rel="noopener"><span class="ico">★</span><span class="t">نماذج امتحانات رسمية مع التسجيلات<small>موقع الجهة المنظّمة للامتحان</small></span></a>
     <a class="act" href="https://apprendre.tv5monde.com/fr" target="_blank" rel="noopener"><span class="ico">📺</span><span class="t">تمارين فيديو حسب المستوى<small>تي في ٥ موند</small></span></a>
