@@ -41,7 +41,7 @@ async function openSession(sess) {
   ST = loadState();
 }
 function defState() {
-  return { v: 1, startDate: null, attempts: {}, passed: {}, seen: {}, drafts: {}, fb: {}, gen: {}, ai: { day: '', count: 0 }, settings: { rate: 0.95, voice: '' }, diagDone: false };
+  return { chat: [], v: 1, startDate: null, attempts: {}, passed: {}, seen: {}, drafts: {}, fb: {}, gen: {}, ai: { day: '', count: 0 }, settings: { rate: 0.95, voice: '' }, diagDone: false };
 }
 function loadState() {
   try { const s = JSON.parse(lsGet('delf_state_' + S.h) || 'null'); if (s && s.v) return Object.assign(defState(), s); } catch { }
@@ -86,7 +86,7 @@ function renderLogin(msg) {
     }
   };
 }
-function logout() { lsDel(SESSION_KEY); S = MK = C = K = ST = null; location.hash = ''; renderLogin(); }
+function logout() { const f = $('#fab'); if (f) f.remove(); lsDel(SESSION_KEY); S = MK = C = K = ST = null; location.hash = ''; renderLogin(); }
 
 /* ============ منطق الأسابيع والعلامات ============ */
 const SKILLS = { CO: 'فهم المسموع', CE: 'فهم المقروء', PE: 'الإنتاج الكتابي', PO: 'الإنتاج الشفهي', GR: 'القواعد والمفردات' };
@@ -272,6 +272,7 @@ function setTab(t) { $$('#tabbar a').forEach(a => a.classList.toggle('on', a.dat
 function start() {
   $('#topbar').hidden = false; $('#tabbar').hidden = false;
   $('#who').textContent = S.name;
+  if (!$('#fab')) { const f = document.createElement('a'); f.id = 'fab'; f.className = 'fab'; f.innerHTML = '💬<span>اسأل المعلّم</span>'; document.body.appendChild(f); }
   TTS.init();
   window.onhashchange = route;
   route();
@@ -282,6 +283,8 @@ function route() {
   window.scrollTo(0, 0);
   if (!ST.startDate) return welcome();
   const h = location.hash || '#/';
+  const fab = $('#fab');
+  if (fab) { const am = h.match(/^#\/a\/([\w-]+)$/); fab.href = am ? '#/ask/' + am[1] : '#/ask'; fab.hidden = h.startsWith('#/ask'); }
   let m;
   if (h === '#/' || h === '#') { setTab('home'); return home(); }
   if (h === '#/plan') { setTab('plan'); return plan(); }
@@ -290,6 +293,7 @@ function route() {
   if (h === '#/progress') { setTab('progress'); return progress(); }
   if (h === '#/tools') { setTab('tools'); return tools(); }
   if (h === '#/settings') { setTab('settings'); return settings(); }
+  if ((m = h.match(/^#\/ask(?:\/([\w-]+))?$/))) { setTab('tools'); return askView(m[1]); }
   location.hash = '#/';
 }
 const view = html => { $('#app').innerHTML = html; };
@@ -422,8 +426,19 @@ function activity(id) {
 
 function lessonHTML(d, id) {
   return `<details class="card lesson" ${attemptsOf(id).length ? '' : 'open'}><summary><b>الدرس</b> <span class="muted small">(اضغط للفتح أو الإغلاق)</span></summary>
-  ${d.lesson.map(s => `<h3>${esc(s.h)}</h3>${s.p ? `<p>${esc(s.p)}</p>` : ''}${s.ex ? `<div class="ex">${s.ex.map(x => `<div>${FR(x)}</div>`).join('')}</div>` : ''}`).join('')}
-  </details>`;
+  ${d.lesson.map(s => `<h3>${esc(s.h)}</h3>${s.p ? `<p>${esc(s.p)}</p>` : ''}${s.legend ? LEGEND : ''}${s.conj ? `<div class="conjs">${s.conj.map(conjHTML).join('')}</div>` : ''}${s.ex ? `<div class="ex">${s.ex.map(x => `<div class="fr" lang="fr">${mark(x)}</div>`).join('')}</div>` : ''}`).join('')}
+  </details>
+  ${askBtn(id)}`;
+}
+/* [x] = نهاية بتتغيّر (أحمر) · {x} = جذر شاذ أو متغيّر (برتقالي) */
+function mark(t) { return esc(t).replace(/\[([^\]]+)\]/g, '<b class="end">$1</b>').replace(/\{([^}]+)\}/g, '<b class="stem">$1</b>'); }
+const LEGEND = '<p class="small legend"><b class="end">الأحمر</b>: الزيادة اللي بتتغيّر حسب الضمير · <b class="stem">البرتقالي</b>: جذر شاذ أو بيتغيّر</p>';
+function conjHTML(c) {
+  return `<div class="conj"><div class="conj-h"><span class="fr">${esc(c.v)}</span>${c.ar ? `<span class="muted small">${esc(c.ar)}</span>` : ''}</div>
+    ${c.rows.map(r => `<div class="fr" lang="fr">${mark(r)}</div>`).join('')}</div>`;
+}
+function askBtn(id) {
+  return `<a class="btn ghost block" href="#/ask/${id}" style="margin:6px 0 12px">💬 عندك سؤال عن هالدرس؟ اسأل المعلّم</a>`;
 }
 
 /* ---------- محرّك الأسئلة ---------- */
@@ -724,7 +739,7 @@ function debateActivity(id, d, head) {
 
 /* ---------- توليد محتوى الأسابيع غير الجاهزة ---------- */
 const GEN_SCHEMA = {
-  grammar: (g) => `{"type":"grammar","titleAr":"…","titleFr":"${g}","lesson":[{"h":"titre Ar","p":"explication Ar","ex":["exemple français", "…"]}],"questions":[{"q":"phrase française avec ___","o":["bonne réponse","distracteur","distracteur","distracteur"],"a":0,"e":"explication courte Ar"}]} — 5 à 6 blocs de leçon, exactement 10 questions.`,
+  grammar: (g) => `{"type":"grammar","titleAr":"…","titleFr":"${g}","lesson":[{"h":"titre Ar","p":"explication Ar","legend":true,"conj":[{"v":"infinitif","ar":"sens Ar","rows":["6 lignes, une par personne : je, tu, il / elle / on, nous, vous, ils / elles — terminaison qui change entre [crochets], radical irrégulier ou qui change entre {accolades}, ex. « que nous {pren}[ions] »"]}],"ex":["exemple français"]}],"questions":[{"q":"phrase française avec ___","o":["bonne réponse","distracteur","distracteur","distracteur"],"a":0,"e":"explication courte Ar"}]} — 5 à 6 blocs de leçon ; dès que le point de grammaire touche un temps ou un mode, donne des tableaux complets (les six personnes) pour au moins 3 verbes réguliers et les irréguliers fréquents ; « conj » et « legend » sont facultatifs pour les blocs sans conjugaison ; exactement 10 questions.`,
   reading: () => `{"type":"reading","titleAr":"…","titleFr":"titre de l'article","content":"article de presse français de 300 à 380 mots, en paragraphes séparés par \\n\\n","questions":[{"q":"question française","o":["bonne réponse","…","…","…"],"a":0}]} — exactement 6 questions, dont une sur le ton ou l'intention de l'auteur et une « Quelle information n'est PAS mentionnée ? ».`,
   reading2: () => `Format DELF « attribuer un point de vue » : deux personnes (prénoms français) donnent leur opinion sur une question liée au thème. {"type":"reading","titleAr":"نص قراءة: مين بيفكّر هيك؟","titleFr":"la question débattue","noteAr":"حدّدي صاحب كل رأي.","fixedOrder":true,"content":"Prénom1, fonction :\\n« opinion de 90 à 120 mots »\\n\\nPrénom2, fonction :\\n« opinion de 90 à 120 mots »","questions":[{"q":"affirmation française","o":["Prénom1","Prénom2","Les deux","Aucun des deux"],"a":index}]} — exactement 6 affirmations, en utilisant chacune des 4 réponses au moins une fois.`,
   listening: () => `{"type":"listening","titleAr":"…","titleFr":"…","lines":[{"sp":"J","t":"réplique française"},{"sp":"I","t":"…"}]} — interview radio ou reportage de 260 à 330 mots au total, découpé en répliques (sp = J pour le journaliste, I pour l'invité, ou A pour une seule voix), plus "questions" : exactement 6 questions comme pour la lecture.`,
@@ -764,6 +779,85 @@ function generateView(id) {
     try { await generate(id); activity(id); }
     catch (e) { console.error(e); toast(e.message === 'bad_gen' ? 'طلع التمرين ناقص، جرّب كمان مرة' : aiErr(e), 4000); b.disabled = false; b.textContent = 'توليد النشاط'; }
   };
+}
+
+
+/* ---------- المعلّم: محادثة مع الذكاء الاصطناعي ---------- */
+function tutorSystem(ctxId) {
+  const cw = currentWeek(), p = C.plan[cw - 1];
+  let ctx = '';
+  const d = ctxId && getDef(ctxId);
+  if (d) {
+    ctx = `\nL'apprenante pose sa question depuis l'activité « ${d.titleFr || ''} » (${d.type}).`;
+    if (d.lesson) ctx += `\nContenu de la leçon : ${d.lesson.map(x => x.h + ' — ' + (x.p || '') + ' ' + (x.ex || []).join(' / ')).join(' | ').slice(0, 3000)}`;
+    if (d.content) ctx += `\nTexte de l'activité : ${d.content.slice(0, 2500)}`;
+    if (d.lines) ctx += `\nTranscription : ${d.lines.map(l => l.t).join(' ').slice(0, 2500)}`;
+    if (d.prompt) ctx += `\nConsigne : ${d.prompt}`;
+    if (d.questions) ctx += `\nQuestions : ${d.questions.map(q => q.q + ' [réponse : ' + q.o[q.a] + ']').join(' | ').slice(0, 2500)}`;
+  }
+  return `Tu es un professeur de français bienveillant, patient et expert du DELF B2. Ton élève est une apprenante arabophone syrienne qui passe du niveau B1 au niveau B2. Elle est en semaine ${cw} sur 12 de son programme (thème : ${p.themeFr} ; grammaire : ${p.grammarFr.join(', ')}).${ctx}
+
+Règles de réponse :
+- Explique en arabe simple (dialecte syrien bienvenu), de façon claire et courte, avec des exemples.
+- Ne mélange jamais de lettres latines dans une ligne arabe : chaque mot, exemple ou phrase en français va sur sa propre ligne. Dans une phrase arabe, désigne un mot français en le transcrivant en lettres arabes.
+- Pour toute conjugaison, donne les six personnes, une par ligne (je, tu, il / elle / on, nous, vous, ils / elles). Mets la terminaison ou l'ajout qui change selon la personne entre crochets [ ] et un radical irrégulier ou qui change entre accolades { }. Exemple : « que nous {pren}[ions] », « elle est parti[e] ».
+- Si elle écrit en français, corrige gentiment ses erreurs.
+- Si elle demande des exercices, propose 3 à 5 questions numérotées, attends ses réponses, puis corrige en expliquant.
+- Pas de tableaux Markdown ni de titres ; des listes simples avec « - » sont permises. Tu peux mettre un mot important entre **astérisques**.`;
+}
+function chatLineHTML(line) {
+  const t = mark(line).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  const latin = (line.match(/[A-Za-zÀ-ÿ]/g) || []).length, arab = (line.match(/[؀-ۿ]/g) || []).length;
+  return latin > arab ? `<div class="fr" lang="fr">${t || '&nbsp;'}</div>` : `<div dir="rtl">${t || '&nbsp;'}</div>`;
+}
+function askView(ctxId) {
+  ST.chat = ST.chat || [];
+  const d = ctxId && getDef(ctxId);
+  const back = ctxId ? `<a href="#/a/${ctxId}" class="small">→ رجوع للنشاط</a>` : `<a href="#/tools" class="small">→ أدوات</a>`;
+  view(`${back}
+  <div class="row sp"><h1>اسأل المعلّم</h1>${ST.chat.length ? '<button class="btn ghost sm" id="clr">محادثة جديدة</button>' : ''}</div>
+  ${d ? `<div class="banner info small">السؤال عن: <b>${esc(d.titleAr)}</b></div>` : ''}
+  ${!hasAI() ? '<div class="banner warn">المعلّم الذكي غير مفعّل حالياً. لازم مسؤول المنصة يضيف مفتاح الذكاء الاصطناعي.</div>' : ''}
+  <div class="chat" id="chat"></div>
+  ${!ST.chat.length ? `<div class="card tight small muted">أمثلة أسئلة:
+    <div class="row" style="margin-top:8px">${['شو الفرق بين «بيان كو» و«ميم سي»؟', 'صرّفلي فعل «إتر» بصيغة الشك', 'أعطيني ٥ تمارين على الشرطي', 'متى بستعمل الماضي الناقص؟'].map(x => `<button class="btn sec sm sug">${esc(x)}</button>`).join('')}</div></div>` : ''}
+  <div class="card tight askbox">
+    <textarea id="tx" dir="auto" style="min-height:80px" placeholder="اكتب سؤالك بالعربي أو بالفرنسي…"></textarea>
+    <div class="small muted fr" id="pv" style="min-height:1.2em"></div>
+    <div class="row"><button class="btn grow" id="send" ${hasAI() ? '' : 'disabled'}>إرسال</button><button class="btn sec mic" id="mic"></button></div>
+  </div>`);
+  const draw = () => {
+    $('#chat').innerHTML = ST.chat.map((m, i) => `<div class="msg ${m.role === 'user' ? 'me' : 'ai'}">${m.content.split('\n').map(chatLineHTML).join('')}${m.role === 'assistant' && /[A-Za-zÀ-ÿ]{3}/.test(m.content) ? `<button class="btn ghost sm say" data-i="${i}" style="margin-top:6px">🔊 اسمع الفرنسي</button>` : ''}</div>`).join('');
+    $$('.say').forEach(b => b.onclick = () => {
+      const lines = ST.chat[+b.dataset.i].content.split('\n').map(l => l.replace(/[\[\]{}*]/g, '').replace(/^[-–•\d.\s]+/, '').trim()).filter(l => { const la = (l.match(/[A-Za-zÀ-ÿ]/g) || []).length, ar = (l.match(/[؀-ۿ]/g) || []).length; return la > 2 && la > ar; });
+      if (lines.length) TTS.speak(lines.map(t => ({ t })));
+    });
+  };
+  draw();
+  const tx = $('#tx');
+  const stopMic = micButton($('#mic'), tx, $('#pv'));
+  window._cleanup = () => stopMic && stopMic();
+  $$('.sug').forEach(b => b.onclick = () => { tx.value = b.textContent; send(); });
+  if ($('#clr')) $('#clr').onclick = () => { ST.chat = []; save(); askView(ctxId); };
+  async function send() {
+    const v = tx.value.trim(); if (!v || !hasAI()) return;
+    ST.chat.push({ role: 'user', content: v }); tx.value = ''; draw();
+    $$('.sug').forEach(b => b.closest('.card') && b.closest('.card').remove());
+    const b = $('#send'); b.disabled = true; b.textContent = 'عم يكتب…';
+    const wait = document.createElement('div'); wait.className = 'msg ai muted'; wait.textContent = '…'; $('#chat').appendChild(wait);
+    wait.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    try {
+      let msgs = ST.chat.slice(-20).map(m => ({ role: m.role, content: m.content }));
+      while (msgs.length && msgs[0].role !== 'user') msgs.shift();
+      const t = await ai(tutorSystem(ctxId), msgs, 1800);
+      ST.chat.push({ role: 'assistant', content: t.trim() });
+      ST.chat = ST.chat.slice(-60); save();
+    } catch (e) { ST.chat.pop(); tx.value = v; toast(aiErr(e), 4000); }
+    draw(); b.disabled = false; b.textContent = 'إرسال';
+    const last = $('#chat').lastElementChild; if (last) last.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  $('#send').onclick = send;
+  tx.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(); };
 }
 
 /* ---------- التقدّم ---------- */
@@ -815,6 +909,7 @@ function progress() {
 function tools() {
   const tb = C.toolbox;
   view(`<h1>أدوات ونصائح</h1>
+  <a class="card tight" href="#/ask" style="display:block;color:inherit"><div class="row sp"><b>💬 اسأل المعلّم</b><span class="muted small">أي سؤال عن القواعد أو تمارين إضافية</span></div></a>
   <div class="card"><h2 style="margin-top:0">شكل الامتحان</h2>
     <ul><li>أربع مسابقات، كل وحدة من ٢٥: فهم المسموع، فهم المقروء، الإنتاج الكتابي، الإنتاج الشفهي.</li>
     <li>للنجاح: ٥٠ من ١٠٠ على الأقل، وما تنزل أي مسابقة عن ٥ من ٢٥.</li>
