@@ -183,5 +183,20 @@ function showCreds(name, u, p) {
   $('#app').prepend(box); window.scrollTo(0, 0);
 }
 window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
-login();
+(async function auto() {
+  let sess = null; try { sess = JSON.parse(localStorage.getItem('delf_session') || 'null'); } catch { }
+  if (!sess || sess.role !== 'admin') return login();
+  try {
+    USERS = await fetchJSON('data/users.json');
+    if (!USERS.users.find(x => x.h === sess.h)) return login();
+    MKraw = sess.mk; MK = await DCrypto.importMK(DCrypto.unb64(MKraw));
+    KEYS = await DCrypto.decJSON(MK, await fetchJSON('data/keys.json'));
+    KEYS.directory = KEYS.directory || [];
+    try { SECRETS = await fetchJSON('data/secrets.json'); } catch { SECRETS = {}; }
+    const d = KEYS.directory.find(x => x.h === sess.h);
+    ME = { h: sess.h, name: sess.name, u: sess.u || (d && d.u) || '' };
+    $('#who').textContent = ME.name;
+    render();
+  } catch (e) { console.error(e); login(); }
+})();
 })();

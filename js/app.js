@@ -82,7 +82,7 @@ function renderLogin(msg) {
       const users = await fetchJSON('data/users.json');
       const r = await DCrypto.openEntry(users, $('#lu').value, $('#lp').value);
       if (!r) { b.disabled = false; b.textContent = 'دخول'; return toast('اسم المستخدم أو كلمة السر غلط'); }
-      const sess = { h: r.h, name: r.payload.name, role: r.payload.role, mk: r.payload.mk };
+      const sess = { h: r.h, u: $('#lu').value.trim(), name: r.payload.name, role: r.payload.role, mk: r.payload.mk };
       lsSet(SESSION_KEY, JSON.stringify(sess));
       await openSession(sess);
       start();
