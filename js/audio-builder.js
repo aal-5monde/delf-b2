@@ -78,13 +78,24 @@ async function mix(speechBufs, ambBuf, gaps) {
   }
   return ctx.startRendering();
 }
-async function gh(o, r, b, tkn, path, contentB64, msg) {
+const SHA = {};
+async function gh(o, r, b, tkn, path, contentB64, msg, retry = 0) {
   const api = `https://api.github.com/repos/${encodeURIComponent(o)}/${encodeURIComponent(r)}/contents/${path}`;
   const hdr = { Authorization: 'Bearer ' + tkn, Accept: 'application/vnd.github+json' };
-  const cur = await fetch(api + '?ref=' + encodeURIComponent(b), { headers: hdr });
-  const sha = cur.ok ? (await cur.json()).sha : undefined;
-  const put = await fetch(api, { method: 'PUT', headers: hdr, body: JSON.stringify({ message: msg, content: contentB64, sha, branch: b }) });
+  let sha = SHA[path];
+  if (!sha || retry) {
+    const cur = await fetch(api + '?ref=' + encodeURIComponent(b) + '&t=' + Date.now(), { headers: hdr, cache: 'no-store' });
+    sha = cur.ok ? (await cur.json()).sha : undefined;
+  }
+  const put = await fetch(api, { method: 'PUT', headers: hdr, cache: 'no-store', body: JSON.stringify({ message: msg, content: contentB64, sha, branch: b }) });
+  if (put.status === 409 && retry < 3) { delete SHA[path]; await new Promise(x => setTimeout(x, 1500)); return gh(o, r, b, tkn, path, contentB64, msg, retry + 1); }
   if (!put.ok) throw new Error('github ' + put.status + ' ' + (await put.text()).slice(0, 150));
+  const j = await put.json(); if (j.content && j.content.sha) SHA[path] = j.content.sha;
+}
+async function ghList(o, r, b, tkn, dir) {
+  const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(o)}/${encodeURIComponent(r)}/contents/${dir}?ref=${encodeURIComponent(b)}&t=${Date.now()}`, { headers: { Authorization: 'Bearer ' + tkn, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+  if (!res.ok) return [];
+  return (await res.json()).map(f => f.name);
 }
 const utf8b64 = s => { const b = new TextEncoder().encode(s); return DCrypto.b64(b); };
 
@@ -124,10 +135,18 @@ async function mount(box, ctx) {
       const V = { F: [$('#vF1').value, $('#vF2').value], M: [$('#vM1').value, $('#vM2').value] };
       const withAmb = $('#abamb').checked;
       $('#abgo').disabled = true;
+      // استرجاع التسجيلات اللي انرفعت بس ما انسجّلت بالفهرس (بدون إعادة توليد)
+      try {
+        const names = await ghList(gh0.o, gh0.r, gh0.b, gh0.t, 'audio');
+        let rec = 0;
+        for (const it of todo) if (names.includes(it.id + '.json') && !(manifest[it.id] && manifest[it.id].h === it.h)) { manifest[it.id] = { h: it.h, at: Date.now() }; it.done = true; rec++; }
+        if (rec) { await gh(gh0.o, gh0.r, gh0.b, gh0.t, 'audio/index.json', utf8b64(JSON.stringify(manifest, null, 1)), 'audio: index (récupération)'); log(`↺ انسجّل ${AR(rec)} تسجيل كان مرفوع من قبل، بدون إعادة توليد`); }
+      } catch (e) { log('✘ استرجاع: ' + e.message); }
       await loadLame();
       const ac = new (window.AudioContext || window.webkitAudioContext)();
       const ambCache = {};
       for (const it of todo) {
+        if (it.done) continue;
         try {
           log(`▶ ${it.id} — ${it.title}`);
           const sps = [...new Set(it.lines.map(l => l.sp))], used = { F: 0, M: 0 }, voiceOf = {};
