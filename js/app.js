@@ -231,28 +231,47 @@ function timerWidget(el, minutes, label) {
 
 /* ============ الذكاء الاصطناعي ============ */
 const hasAI = () => !!(K && K.apiKey);
-async function ai(system, messages, maxTokens = 3000) {
+async function ai(system, messages, maxTokens = 3000, opts = {}) {
   if (!hasAI()) throw new Error('nokey');
   const d = todayStr(); if (ST.ai.day !== d) ST.ai = { day: d, count: 0 };
   if (ST.ai.count >= (K.dailyQuota || 15)) throw new Error('quota');
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': K.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-    body: JSON.stringify({ model: K.model || 'claude-sonnet-5-5', max_tokens: maxTokens, system, messages })
-  });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error('api ' + r.status + ' ' + ((data.error && data.error.message) || ''));
+  let r, data;
+  try {
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 180000);
+    r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', signal: ctl.signal,
+      headers: { 'content-type': 'application/json', 'x-api-key': K.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model: K.model || 'claude-sonnet-5-5', max_tokens: maxTokens, system, messages })
+    });
+    clearTimeout(to);
+    data = await r.json().catch(() => ({}));
+  } catch (e) { logAiErr('network: ' + (e.name === 'AbortError' ? 'timeout' : e.message)); throw new Error(e.name === 'AbortError' ? 'timeout' : 'network'); }
+  if (!r.ok) { const m = 'api ' + r.status + ' ' + ((data.error && (data.error.type + ': ' + data.error.message)) || ''); logAiErr(m); throw new Error(m); }
   ST.ai.count++; save();
-  return (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+  const text = (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+  if (opts.json) {
+    try { return parseJSON(text); }
+    catch (e) {
+      logAiErr('json: stop=' + data.stop_reason + ' len=' + text.length);
+      if (!opts.retried) return ai(system, messages, Math.min(maxTokens * 2, 16000), { json: true, retried: true });
+      throw new Error('badjson');
+    }
+  }
+  return text;
 }
-function parseJSON(t) { const a = t.indexOf('{'), b = t.lastIndexOf('}'); return JSON.parse(t.slice(a, b + 1)); }
+function logAiErr(m) { ST.aiErr = { t: Date.now(), m: String(m).slice(0, 300) }; save(); console.error('[ai]', m); }
+function parseJSON(t) { const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b < a) throw new Error('nojson'); return JSON.parse(t.slice(a, b + 1)); }
 function aiErr(e) {
   const m = String(e.message || e);
-  if (m === 'quota') return 'وصلت للحد اليومي للتصحيح بالذكاء الاصطناعي. بكرة بيرجع.';
+  if (m === 'quota') return `وصلت للحد اليومي (${AR(K.dailyQuota || 15)} طلب). بكرة بيرجع، أو مسؤول المنصة بيقدر يكبّره.`;
   if (m === 'nokey') return 'التصحيح الذكي غير مفعّل حالياً.';
   if (m.startsWith('api 401')) return 'مفتاح الذكاء الاصطناعي غير صالح. خبّر مسؤول المنصة.';
-  if (m.startsWith('api 429') || m.startsWith('api 529')) return 'الخدمة مشغولة، جرّب بعد شوي.';
-  return 'صار خطأ بالاتصال بالذكاء الاصطناعي، جرّب كمان مرة.';
+  if (m.startsWith('api 400') && /credit|billing/i.test(m)) return 'رصيد حساب الذكاء الاصطناعي خلص. خبّر مسؤول المنصة.';
+  if (m.startsWith('api 429') || m.startsWith('api 529') || m.startsWith('api 5')) return 'خدمة الذكاء الاصطناعي مشغولة، جرّب بعد دقيقة.';
+  if (m === 'timeout') return 'الرد طوّل كتير. جرّب كمان مرة.';
+  if (m === 'network') return 'ما في اتصال بالإنترنت أو انقطع الاتصال. جرّب كمان مرة.';
+  if (m === 'badjson') return 'الرد وصل ناقص. جرّب كمان مرة.';
+  return 'صار خطأ بالذكاء الاصطناعي، جرّب كمان مرة. (' + m.slice(0, 60) + ')';
 }
 const AR_RULE = "Tous les champs dont le nom se termine par « Ar » sont rédigés en arabe simple (le dialecte syrien est bienvenu). Quand tu cites un mot ou une expression en français dans ces champs, écris-le TOUJOURS en lettres latines, tel quel, entre guillemets « » (ex. : بعد «bien que» منستعمل صيغة الشك) — ne le transcris JAMAIS en lettres arabes. Réponds UNIQUEMENT avec un objet JSON valide, sans texte avant ni après, sans bloc de code.";
 
@@ -628,8 +647,8 @@ function writingActivity(id, d, head) {
     const n = wordCount(tx.value); if (n < 60) return toast('النص قصير كتير للتصحيح');
     const b = $('#aib'); b.disabled = true; b.textContent = 'عم يصحّح… (نص دقيقة تقريباً)';
     try {
-      const t = await ai(evalSystem('PE'), [{ role: 'user', content: `Consigne :\n${d.prompt}\n\nNombre de mots : ${n}\n\nProduction de l'apprenante :\n${tx.value}` }], 4000);
-      const fb = parseJSON(t); fb.score = Math.max(0, Math.min(25, +fb.score || 0));
+      const t = await ai(evalSystem('PE'), [{ role: 'user', content: `Consigne :\n${d.prompt}\n\nNombre de mots : ${n}\n\nProduction de l'apprenante :\n${tx.value}` }], 8000, { json: true });
+      const fb = t; fb.score = Math.max(0, Math.min(25, +fb.score || 0));
       record(id, fb.score, 25, { mode: 'ai' }); ST.fb[id] = fb; save();
       $('#out').innerHTML = feedbackHTML(fb, id); $('#out').scrollIntoView({ behavior: 'smooth' });
     } catch (e) { console.error(e); toast(aiErr(e), 4000); }
@@ -673,8 +692,8 @@ function speakingActivity(id, d, head) {
     const b = $('#aib'); b.disabled = true; b.textContent = 'عم يقيّم…';
     const qa = (d.questionsExaminer || []).map((q, i) => `Examinateur : ${q}\nApprenante : ${($$('.ans')[i] || {}).value || '(pas de réponse)'}`).join('\n\n');
     try {
-      const t = await ai(evalSystem('PO'), [{ role: 'user', content: `Épreuve : monologue suivi puis questions de l'examinateur.\nDocument déclencheur :\n${d.doc}\nConsigne : ${d.task}\n\nTranscription du monologue :\n${tx.value}\n\nÉchange avec l'examinateur :\n${qa}` }], 4000);
-      const fb = parseJSON(t); fb.score = Math.max(0, Math.min(25, +fb.score || 0));
+      const t = await ai(evalSystem('PO'), [{ role: 'user', content: `Épreuve : monologue suivi puis questions de l'examinateur.\nDocument déclencheur :\n${d.doc}\nConsigne : ${d.task}\n\nTranscription du monologue :\n${tx.value}\n\nÉchange avec l'examinateur :\n${qa}` }], 8000, { json: true });
+      const fb = t; fb.score = Math.max(0, Math.min(25, +fb.score || 0));
       record(id, fb.score, 25, { mode: 'ai' }); ST.fb[id] = fb; save();
       $('#out').innerHTML = feedbackHTML(fb, id); $('#out').scrollIntoView({ behavior: 'smooth' });
     } catch (e) { console.error(e); toast(aiErr(e), 4000); }
@@ -721,7 +740,7 @@ function debateActivity(id, d, head) {
     chat.push({ role: 'user', content: v }); $('#tx').value = ''; draw();
     const b = $('#send'); b.disabled = true; b.textContent = '…';
     try {
-      const t = await ai(sys, [{ role: 'user', content: '(Début du débat : pose ta première question.)' }, ...chat], 400);
+      const t = await ai(sys, [{ role: 'user', content: '(Début du débat : pose ta première question.)' }, ...chat], 800);
       chat.push({ role: 'assistant', content: t.trim() }); draw(); TTS.speak([{ t: t.trim() }]);
     } catch (e) { chat.pop(); draw(); $('#tx').value = v; toast(aiErr(e), 4000); }
     b.disabled = false; b.textContent = 'إرسال';
@@ -732,8 +751,8 @@ function debateActivity(id, d, head) {
     const b = $('#end'); b.disabled = true; b.textContent = 'عم يقيّم…';
     try {
       const transcript = chat.map(m => (m.role === 'user' ? 'Apprenante : ' : 'Examinateur : ') + m.content).join('\n');
-      const t = await ai(evalSystem('PO'), [{ role: 'user', content: `Épreuve : débat avec l'examinateur.\nSujet : ${d.topic}\n\nTranscription :\n${transcript}` }], 4000);
-      const fb = parseJSON(t); fb.score = Math.max(0, Math.min(25, +fb.score || 0));
+      const t = await ai(evalSystem('PO'), [{ role: 'user', content: `Épreuve : débat avec l'examinateur.\nSujet : ${d.topic}\n\nTranscription :\n${transcript}` }], 8000, { json: true });
+      const fb = t; fb.score = Math.max(0, Math.min(25, +fb.score || 0));
       record(id, fb.score, 25, { mode: 'ai' }); ST.fb[id] = fb; save();
       $('#out').innerHTML = feedbackHTML(fb, id); $('#out').scrollIntoView({ behavior: 'smooth' });
     } catch (e) { toast(aiErr(e), 4000); }
@@ -763,8 +782,8 @@ Produis un contenu original, authentique (style presse ou radio française), pr�
 Les leçons et explications arabes sont claires, en dialecte syrien simple ; les mots français cités y restent en lettres latines entre « », jamais transcrits en arabe ; les phrases d'exemple vont dans "ex".
 ${AR_RULE}`;
   const usr = `Génère l'activité suivante, au format :\n${GEN_SCHEMA[schemaKey](g, w)}${type === 'grammar' ? `\nPoint de grammaire de cette leçon : ${g}.` : ''}`;
-  const t = await ai(sys, [{ role: 'user', content: usr }], type === 'checkpoint' ? 7000 : 5000);
-  const d = parseJSON(t);
+  const t = await ai(sys, [{ role: 'user', content: usr }], type === 'checkpoint' ? 12000 : 9000, { json: true });
+  const d = t;
   d.type = type;
   const allQ = d.sections ? d.sections.flatMap(s => s.questions || []) : (d.questions || []);
   if (['grammar', 'reading', 'listening', 'checkpoint'].includes(type) && (!allQ.length || allQ.some(q => !Array.isArray(q.o) || q.o.length < 2 || !(q.a >= 0 && q.a < q.o.length)))) throw new Error('bad_gen');
@@ -861,7 +880,7 @@ function askView(ctxId) {
     try {
       let msgs = ST.chat.slice(-20).map(m => ({ role: m.role, content: m.content }));
       while (msgs.length && msgs[0].role !== 'user') msgs.shift();
-      const t = await ai(tutorSystem(ctxId), msgs, 1800);
+      const t = await ai(tutorSystem(ctxId), msgs, 3000);
       ST.chat.push({ role: 'assistant', content: t.trim() });
       ST.chat = ST.chat.slice(-60); save();
     } catch (e) { ST.chat.pop(); tx.value = v; toast(aiErr(e), 4000); }
@@ -955,7 +974,8 @@ function settings() {
     <label>تاريخ البداية</label><input type="date" id="sd" value="${ST.startDate}" dir="ltr">
     <button class="btn sec sm" id="sds" style="margin-top:8px">حفظ التاريخ</button></div>
   <div class="card"><h3 style="margin-top:0">التصحيح الذكي</h3>
-    <p class="small">${hasAI() ? `مفعّل. استعملت اليوم ${AR(ST.ai.day === todayStr() ? ST.ai.count : 0)} من ${AR(K.dailyQuota || 15)} تصحيح.` : 'غير مفعّل حالياً. التقييم الذاتي متاح دايماً.'}</p></div>
+    <p class="small">${hasAI() ? `مفعّل. استعملت اليوم ${AR(ST.ai.day === todayStr() ? ST.ai.count : 0)} من ${AR(K.dailyQuota || 15)} طلب.` : 'غير مفعّل حالياً. التقييم الذاتي متاح دايماً.'}</p>
+    ${ST.aiErr ? `<p class="small muted">آخر خطأ: ${shortDate(new Date(ST.aiErr.t))} ${AR(new Date(ST.aiErr.t).toTimeString().slice(0, 5))}</p><div class="doc fr small">${esc(ST.aiErr.m)}</div>` : ''}</div>
   <div class="card"><h3 style="margin-top:0">نسخة احتياطية</h3>
     <p class="small muted">التقدّم محفوظ على هالجهاز. خود نسخة من وقت للتاني، أو لتنقل التقدّم لجهاز تاني.</p>
     <div class="row"><button class="btn sec grow" id="ex">تنزيل نسخة</button><label class="btn ghost grow" style="margin:0">استرجاع نسخة<input type="file" id="im" accept=".json,application/json" hidden></label></div></div>
