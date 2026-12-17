@@ -69,12 +69,9 @@ function render() {
     <p class="small muted">تنبيه: المفتاح مشفّر بالمستودع، بس أي شخص عنده حساب بالمنصة بيقدر تقنياً يوصل له من متصفحه. لهيك اعمل مفتاح خاص لهالمنصة وحطّ إله سقف صرف شهري من لوحة كلود.</p>
   </div>
 
-  <div class="card"><h2 style="margin-top:0">أصوات التسجيلات</h2>
-    <p class="small">${SECRETS.eleven ? 'مفتاح خدمة الأصوات محفوظ ✔' : 'ما في مفتاح لخدمة الأصوات.'}</p>
-    <label>مفتاح خدمة الأصوات (اتركه فاضي إذا ما بدك تغيّره)</label>
-    <input id="ek" type="text" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" style="-webkit-text-security:disc">
-    <div style="height:10px"></div><button class="btn sec block" id="es">تطبيق</button>
-    <p class="small muted">هالمفتاح بيتشفّر بطريقة ما حدا بيقدر يفكّها، ولا حتى المستخدمين، إلا أداة تحضير التسجيلات.</p>
+  <div class="card"><h2 style="margin-top:0">توليد التسجيلات</h2>
+    <p class="small">بيولّد تسجيلات بأصوات حقيقية مع خلفية لكل تمارين الاستماع، وبيرفعها مشفّرة. كل تسجيل بيتولّد مرة وحدة، وما بينعاد إلا إذا تغيّر نصه.</p>
+    <div id="abbox"><button class="btn sec block" id="abopen">فتح الأداة</button></div>
   </div>
 
   <div class="card"><h2 style="margin-top:0">كلمة سرّي</h2>
@@ -128,7 +125,11 @@ function render() {
     KEYS.dailyQuota = Math.max(0, +$('#aq').value || 0);
     dirty = true; render(); toast('تم. لا تنسى الحفظ.');
   };
-  $('#es').onclick = async () => {
+  $('#abopen').onclick = async () => {
+    await new Promise((ok, ko) => { const sc = document.createElement('script'); sc.src = 'js/audio-builder.js?v=' + Date.now(); sc.onload = ok; sc.onerror = ko; document.body.appendChild(sc); });
+    window.AudioBuilder.mount($('#abbox'), { MK, gh: () => ({ o: $('#go').value.trim(), r: $('#gr').value.trim(), b: $('#gb').value.trim() || 'main', t: $('#gt').value.trim() }) });
+  };
+  if (false) $('#es').onclick = async () => {
     const k = $('#ek').value.trim(); if (!k) return toast('اكتب المفتاح أول');
     if (k.length < 20 || /\s/.test(k)) return toast('المفتاح مو صحيح');
     SECRETS.eleven = await sealForBuilder(k); SECRETS.at = Date.now();

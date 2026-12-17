@@ -41,6 +41,7 @@ async function openSession(sess) {
   if (!users.users.find(u => u.h === sess.h)) throw new Error('revoked');
   C = await DCrypto.decJSON(MK, vault);
   K = await DCrypto.decJSON(MK, keys);
+  try { AUDIO_IDX = await fetchJSON('audio/index.json'); } catch { AUDIO_IDX = {}; }
   S = sess;
   ST = loadState();
 }
@@ -231,6 +232,7 @@ function timerWidget(el, minutes, label) {
 
 /* ============ التسجيلات الصوتية المشفّرة ============ */
 const AUDIO_CACHE = {};
+let AUDIO_IDX = {};
 async function audioURL(id) {
   if (AUDIO_CACHE[id]) return AUDIO_CACHE[id];
   const box = await fetchJSON('audio/' + encodeURIComponent(id) + '.json');
@@ -505,12 +507,13 @@ function quizActivity(id, d, head, sections, pre = '') {
     <button class="btn block" id="sub" disabled>تصحيح (${AR(0)} / ${AR(total)})</button>`);
     $$('.player').forEach(pl => {
       const sec = model[+pl.dataset.si].sec; let n = 0, au = null;
+      const aid = AUDIO_IDX[id + '-' + pl.dataset.si] ? id + '-' + pl.dataset.si : null;
       const count = () => { n++; $('.cnt', pl).textContent = 'مرات الاستماع: ' + AR(n); };
       $('.play', pl).onclick = async () => {
-        if (sec.audio) {
+        if (aid) {
           const b = $('.play', pl);
           try {
-            if (!au) { b.disabled = true; b.textContent = 'عم يحمّل…'; au = new Audio(await audioURL(sec.audio)); au.onended = () => { $('.play', pl).textContent = '▶ استماع'; }; b.disabled = false; }
+            if (!au) { b.disabled = true; b.textContent = 'عم يحمّل…'; au = new Audio(await audioURL(aid)); au.onended = () => { $('.play', pl).textContent = '▶ استماع'; }; b.disabled = false; }
             au.currentTime = 0; await au.play(); count(); b.textContent = '▶ من الأول';
             return;
           } catch (e) { console.error(e); b.disabled = false; b.textContent = '▶ استماع'; toast('ما زبط التسجيل، رح يقرأ المتصفح النص'); }
