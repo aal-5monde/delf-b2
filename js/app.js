@@ -229,6 +229,15 @@ function timerWidget(el, minutes, label) {
   };
 }
 
+/* ============ التسجيلات الصوتية المشفّرة ============ */
+const AUDIO_CACHE = {};
+async function audioURL(id) {
+  if (AUDIO_CACHE[id]) return AUDIO_CACHE[id];
+  const box = await fetchJSON('audio/' + encodeURIComponent(id) + '.json');
+  const bytes = await DCrypto.decBytes(MK, box);
+  return (AUDIO_CACHE[id] = URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' })));
+}
+
 /* ============ الذكاء الاصطناعي ============ */
 const hasAI = () => !!(K && K.apiKey);
 async function ai(system, messages, maxTokens = 3000, opts = {}) {
@@ -495,9 +504,21 @@ function quizActivity(id, d, head, sections, pre = '') {
     </div>`).join('')}
     <button class="btn block" id="sub" disabled>تصحيح (${AR(0)} / ${AR(total)})</button>`);
     $$('.player').forEach(pl => {
-      const sec = model[+pl.dataset.si].sec; let n = 0;
-      $('.play', pl).onclick = () => { n++; $('.cnt', pl).textContent = 'مرات الاستماع: ' + AR(n); TTS.speak(sec.lines); };
-      $('.stop', pl).onclick = () => TTS.stop();
+      const sec = model[+pl.dataset.si].sec; let n = 0, au = null;
+      const count = () => { n++; $('.cnt', pl).textContent = 'مرات الاستماع: ' + AR(n); };
+      $('.play', pl).onclick = async () => {
+        if (sec.audio) {
+          const b = $('.play', pl);
+          try {
+            if (!au) { b.disabled = true; b.textContent = 'عم يحمّل…'; au = new Audio(await audioURL(sec.audio)); au.onended = () => { $('.play', pl).textContent = '▶ استماع'; }; b.disabled = false; }
+            au.currentTime = 0; await au.play(); count(); b.textContent = '▶ من الأول';
+            return;
+          } catch (e) { console.error(e); b.disabled = false; b.textContent = '▶ استماع'; toast('ما زبط التسجيل، رح يقرأ المتصفح النص'); }
+        }
+        count(); TTS.speak(sec.lines);
+      };
+      $('.stop', pl).onclick = () => { TTS.stop(); if (au) au.pause(); };
+      const prev = window._cleanup; window._cleanup = () => { if (au) au.pause(); prev && prev(); };
     });
     $$('.q').forEach(qe => {
       $$('.opt', qe).forEach(b => b.onclick = () => {

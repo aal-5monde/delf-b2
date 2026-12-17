@@ -10,7 +10,12 @@ const ss = { get: k => { try { return sessionStorage.getItem(k); } catch { retur
 async function fetchJSON(p) { const r = await fetch(p + '?v=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error(p); return r.json(); }
 function genPass() { const a = 'abcdefghjkmnpqrstuvwxyzACDEFGHJKLMNPQRSTUVWXYZ23456789'; return Array.from(crypto.getRandomValues(new Uint8Array(10)), b => a[b % a.length]).join(''); }
 
-let MKraw = null, MK = null, USERS = null, KEYS = null, ME = null, dirty = false;
+let MKraw = null, MK = null, USERS = null, KEYS = null, ME = null, dirty = false, SECRETS = {};
+const RSA_PUB = {"kty":"RSA","n":"sZFeNHUXo3_laJY47osJWqcbTGj6qVY6twQZ22BG3EFSOvVVkFNl0QM0_FR-VhbwflzZo0Xc4LDo3g34CpnJZ9sDZ4pOn4ouWZ_J7vs13anwfKyk89mSp6XJ4nVfAFK6vVbWNWHvoBBzSrHFwHBoppOogCcUc4u-4nbym0BS_0LJjHRVock9FW_GfRSkhqGXyXlc_QGqF-yXM3BEoGJXDNTmUXQLtb_hMUwNPGv6-alCl7KCpR7Mh6y8GN2SGYKB_kQQJKO9vMHHlwpmaO1Zla1bjMv7-FSLikAlBGgH8XHPVxA0XK3xNoT_w0EFYSqpaEVWK8j1fuAwk4iRgdIjLPAYf4ozhtrgQ5qGwjRg6g43TGOjCBBbsUSWOQB9KvoFAFWJ2g0aQ_BdunzxEOzisoW9-W07P4SOWMjdvWjNgBhtwXX7U1L2jYeoIxQ0xn0yc91X4FjgINpJhlk67H4IA3AnX4RLYI_2rTn0fF7n0GjGG1oByvhBJKqcXtKoggth","e":"AQAB"};
+async function sealForBuilder(text) {
+  const k = await crypto.subtle.importKey('jwk', RSA_PUB, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
+  return DCrypto.b64(await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, k, new TextEncoder().encode(text)));
+}
 
 function login(msg) {
   $('#app').innerHTML = `<div class="login card"><div class="logo">لوحة الإدارة</div>
@@ -27,6 +32,7 @@ function login(msg) {
     MKraw = r.payload.mk; MK = await DCrypto.importMK(DCrypto.unb64(MKraw));
     KEYS = await DCrypto.decJSON(MK, await fetchJSON('data/keys.json'));
     KEYS.directory = KEYS.directory || [];
+    try { SECRETS = await fetchJSON('data/secrets.json'); } catch { SECRETS = {}; }
     ME = { h: r.h, name: r.payload.name, u: $('#u').value.trim() };
     $('#who').textContent = ME.name;
     render();
@@ -61,6 +67,14 @@ function render() {
     <label>الحد اليومي للتصحيحات لكل مستخدم</label><input id="aq" type="number" min="0" max="200" value="${+KEYS.dailyQuota || 15}" dir="ltr">
     <div style="height:10px"></div><div class="row"><button class="btn sec grow" id="as">تطبيق</button>${KEYS.apiKey ? '<button class="btn ghost grow" id="ad" style="color:var(--bad)">حذف المفتاح</button>' : ''}</div>
     <p class="small muted">تنبيه: المفتاح مشفّر بالمستودع، بس أي شخص عنده حساب بالمنصة بيقدر تقنياً يوصل له من متصفحه. لهيك اعمل مفتاح خاص لهالمنصة وحطّ إله سقف صرف شهري من لوحة كلود.</p>
+  </div>
+
+  <div class="card"><h2 style="margin-top:0">أصوات التسجيلات</h2>
+    <p class="small">${SECRETS.eleven ? 'مفتاح خدمة الأصوات محفوظ ✔' : 'ما في مفتاح لخدمة الأصوات.'}</p>
+    <label>مفتاح خدمة الأصوات (اتركه فاضي إذا ما بدك تغيّره)</label>
+    <input id="ek" type="text" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" style="-webkit-text-security:disc">
+    <div style="height:10px"></div><button class="btn sec block" id="es">تطبيق</button>
+    <p class="small muted">هالمفتاح بيتشفّر بطريقة ما حدا بيقدر يفكّها، ولا حتى المستخدمين، إلا أداة تحضير التسجيلات.</p>
   </div>
 
   <div class="card"><h2 style="margin-top:0">كلمة سرّي</h2>
@@ -114,6 +128,12 @@ function render() {
     KEYS.dailyQuota = Math.max(0, +$('#aq').value || 0);
     dirty = true; render(); toast('تم. لا تنسى الحفظ.');
   };
+  $('#es').onclick = async () => {
+    const k = $('#ek').value.trim(); if (!k) return toast('اكتب المفتاح أول');
+    if (k.length < 20 || /\s/.test(k)) return toast('المفتاح مو صحيح');
+    SECRETS.eleven = await sealForBuilder(k); SECRETS.at = Date.now();
+    dirty = true; render(); toast('تم. لا تنسى الحفظ.');
+  };
   if ($('#ad')) $('#ad').onclick = () => { KEYS.apiKey = ''; dirty = true; render(); };
   $('#mps').onclick = async () => {
     const p = $('#mp').value; if (p.length < 8) return toast('٨ محارف على الأقل');
@@ -124,7 +144,8 @@ function render() {
   };
   const files = async () => [
     ['data/users.json', JSON.stringify(USERS, null, 1)],
-    ['data/keys.json', JSON.stringify(await DCrypto.encJSON(MK, KEYS))]
+    ['data/keys.json', JSON.stringify(await DCrypto.encJSON(MK, KEYS))],
+    ...(SECRETS.eleven ? [['data/secrets.json', JSON.stringify(SECRETS)]] : [])
   ];
   $('#dl').onclick = async () => {
     for (const [path, txt] of await files()) {

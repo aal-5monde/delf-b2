@@ -43,6 +43,13 @@ const DCrypto = (() => {
       return { h, payload };
     } catch { return null; }
   }
-  return { b64, unb64, rand, hashUser, importMK, encJSON, decJSON, makeEntry, openEntry };
+  async function decBytes(key, box) {
+    return new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, key, unb64(box.ct)));
+  }
+  async function encBytes(key, bytes) {
+    const iv = rand(12);
+    return { iv: b64(iv), ct: b64(await subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes)) };
+  }
+  return { decBytes, encBytes, b64, unb64, rand, hashUser, importMK, encJSON, decJSON, makeEntry, openEntry };
 })();
 if (typeof module !== 'undefined') module.exports = DCrypto;
