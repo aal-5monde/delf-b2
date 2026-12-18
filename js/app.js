@@ -193,13 +193,13 @@ const TTS = {
   stop() { if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 };
 
-function micButton(btn, textarea, preview) {
+function micButton(btn, textarea, preview, getLang) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { btn.disabled = true; btn.textContent = 'المايكروفون غير مدعوم هون، اكتب النص'; return; }
   let rec = null, on = false;
   const ui = () => { btn.classList.toggle('on', on); btn.textContent = on ? '■ إيقاف التسجيل' : '🎤 تسجيل بالصوت'; if (!on && preview) preview.textContent = ''; };
   const startRec = () => {
-    rec = new SR(); rec.lang = 'fr-FR'; rec.continuous = true; rec.interimResults = true;
+    rec = new SR(); rec.lang = getLang ? getLang() : 'fr-FR'; rec.continuous = true; rec.interimResults = true;
     rec.onresult = e => {
       let interim = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -878,7 +878,8 @@ function askView(ctxId) {
     <div class="row" style="margin-top:8px">${['شو الفرق بين «bien que» و«même si»؟', 'صرّفلي فعل «être» بصيغة الشك', 'أعطيني ٥ تمارين على الشرطي', 'متى بستعمل الماضي الناقص؟'].map(x => `<button class="btn sec sm sug">${AF(x)}</button>`).join('')}</div></div>` : ''}
   <div class="card tight askbox">
     <textarea id="tx" dir="auto" style="min-height:80px" placeholder="اكتب سؤالك بالعربي أو بالفرنسي…"></textarea>
-    <div class="small muted fr" id="pv" style="min-height:1.2em"></div>
+    <div class="small muted" id="pv" dir="auto" style="min-height:1.2em"></div>
+    <div class="row small" style="margin-bottom:6px"><span class="muted">لغة التسجيل الصوتي:</span><button class="btn ghost sm ml" data-l="ar">عربي</button><button class="btn ghost sm ml" data-l="fr">Français</button></div>
     <div class="row"><button class="btn grow" id="send" ${hasAI() ? '' : 'disabled'}>إرسال</button><button class="btn sec mic" id="mic"></button></div>
   </div>`);
   const draw = () => {
@@ -890,7 +891,14 @@ function askView(ctxId) {
   };
   draw();
   const tx = $('#tx');
-  const stopMic = micButton($('#mic'), tx, $('#pv'));
+  const isSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
+  const AR_LANG = isSafari ? 'ar-SA' : 'ar-SY';
+  let micLang = ST.settings.askLang || AR_LANG;
+  if (micLang.startsWith('ar')) micLang = AR_LANG;
+  const langUI = () => $$('.ml').forEach(b => b.classList.toggle('sel', b.dataset.l.slice(0, 2) === micLang.slice(0, 2)));
+  $$('.ml').forEach(b => b.onclick = () => { micLang = b.dataset.l === 'ar' ? AR_LANG : 'fr-FR'; ST.settings.askLang = micLang; save(); langUI(); toast(micLang.startsWith('ar') ? 'التسجيل الصوتي صار بالعربي' : 'التسجيل الصوتي صار بالفرنسي'); });
+  langUI();
+  const stopMic = micButton($('#mic'), tx, $('#pv'), () => micLang);
   window._cleanup = () => stopMic && stopMic();
   $$('.sug').forEach(b => b.onclick = () => { tx.value = b.textContent; send(); });
   if ($('#clr')) $('#clr').onclick = () => { ST.chat = []; save(); askView(ctxId); };

@@ -121,3 +121,4 @@ svg text{font-family:var(--ar)}
 .askbox{position:sticky;bottom:70px}
 .frw{font-family:var(--fr);font-weight:600;color:var(--pri)}
 .ill{margin:8px 0 12px}.ill img{width:100%;height:auto;display:block;border-radius:14px;border:1px solid var(--line)}
+.ml.sel{background:var(--pri);color:#fff;border-color:var(--pri)}
